@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, User, Filter } from 'lucide-react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { paraDataLocal } from '../utils/formatters';
 
 // Cores do tema
 const THEME = {
@@ -47,8 +48,8 @@ function getMonthMatrixFromDate(date) {
 }
 
 function toYMD(d) {
-  const dt = new Date(d);
-  if (isNaN(dt)) return null;
+  const dt = paraDataLocal(d);
+  if (!dt || isNaN(dt)) return null;
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const day = String(dt.getDate()).padStart(2, '0');

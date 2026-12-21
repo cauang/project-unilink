@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../api/http';
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 
  
-import { formatarData, formatarHorario } from '../utils/formatters';
+import { formatarData, formatarHorario, paraDataLocal } from '../utils/formatters';
 import useAuth from '../store/useAuth';
 
 import CalendarWidget from '../components/CalendarWidget'; 
@@ -272,11 +272,7 @@ export default function DetalhesProcedimento() {
         toast.success('Inscrição cancelada com sucesso!');
       } 
       else if (pendingActionType === 'solicitacao') {
-        try {
-          await api.post('/procedimentos/cancelar-solicitacao', { procedimentoId: id });
-        } catch {
-          await api.post('/procedimentos/cancelar', { procedimentoId: id });
-        }
+        await api.post('/procedimentos/cancelar-solicitacao', { procedimentoId: id });
         toast.success('Solicitação cancelada com sucesso!');
       }
       
@@ -332,9 +328,9 @@ export default function DetalhesProcedimento() {
 
   const handleAdicionarCalendario = () => {
     try {
-      const datePart = procedimento.data; 
-      const timePart = procedimento.horario || '09:00';
-      const start = new Date(`${datePart}T${timePart}`);
+      const [hora, minuto] = (procedimento.horario || '09:00').split(':').map(Number);
+      const start = paraDataLocal(procedimento.data);
+      start.setHours(hora, minuto);
       const minutes = parseDurationToMinutes(procedimento.duracao);
       const end = new Date(start.getTime() + minutes * 60000);
 
