@@ -6,6 +6,8 @@ Plataforma que aproxima estudantes de Odontologia, que precisam de pessoas para 
 
 **Demonstração:** <https://unilinkce.vercel.app>
 
+![Painel do estudante com as solicitações, seus status e o número de voluntários (dados fictícios)](docs/dashboard-estudante.jpg)
+
 ## O que dá para fazer
 
 **Estudante de Odontologia**
