@@ -2,8 +2,16 @@ import pool from '../db.js';
 
 export async function existsUserByMatriculaOrEmail(matricula, email) {
   const res = await pool.query(
-    'SELECT 1 FROM unilink.usuario WHERE matricula = $1 OR email = $2',
+    'SELECT 1 FROM unilink.usuario WHERE matricula = $1 OR lower(email) = lower($2)',
     [matricula, email]
+  );
+  return res.rows.length > 0;
+}
+
+export async function emailEmUsoPorOutro(email, userId) {
+  const res = await pool.query(
+    'SELECT 1 FROM unilink.usuario WHERE lower(email) = lower($1) AND id_usuario <> $2',
+    [email, userId]
   );
   return res.rows.length > 0;
 }
@@ -14,7 +22,10 @@ export async function findByMatricula(matricula) {
 }
 
 export async function findByEmail(email) {
-  const res = await pool.query('SELECT id_usuario, email, matricula FROM unilink.usuario WHERE email = $1', [email]);
+  const res = await pool.query(
+    'SELECT id_usuario, email, matricula FROM unilink.usuario WHERE lower(email) = lower($1)',
+    [email]
+  );
   return res.rows[0];
 }
 
@@ -29,9 +40,16 @@ export async function createUser({ nome, curso, matricula, email, telefone, senh
   return res.rows[0];
 }
 
-export async function isVoluntarioByUserId(userId) {
-  // The inscricoes table uses voluntario_id to reference users. Use that column name
-  // to check if the user has any inscriptions (is a volunteer).
+async function isVoluntarioByUserId(userId) {
   const res = await pool.query('SELECT 1 FROM unilink.inscricoes WHERE voluntario_id = $1 LIMIT 1', [userId]);
   return res.rows.length > 0;
+}
+
+// Devolve 'Voluntario' ou 'Estudante'. Usa o valor gravado em `usuario.tipo_usuario` e, para
+// contas antigas sem esse dado, considera voluntário quem já se inscreveu em algum procedimento.
+export async function resolveTipoUsuario(user) {
+  const isVoluntario = user.tipo_usuario
+    ? String(user.tipo_usuario).toLowerCase().includes('volunt')
+    : await isVoluntarioByUserId(user.id_usuario);
+  return isVoluntario ? 'Voluntario' : 'Estudante';
 }

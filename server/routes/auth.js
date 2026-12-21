@@ -3,33 +3,41 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import pool from '../db.js';
-import { checkMatricula } from './check-matricula.js';
-import { sendResetEmail } from '../services/mailer.js';
+import { config } from '../config.js';
+import { mailer } from '../services/mailer.js';
 import {
   existsUserByMatriculaOrEmail,
   createUser,
   findByMatricula,
   findByEmail,
-  isVoluntarioByUserId
+  resolveTipoUsuario
 } from '../repositories/users.js';
 import {
   createPasswordReset,
   findPasswordResetByToken,
-  deletePasswordResetsByUserId
+  isExpirado,
+  redefinirSenha
 } from '../repositories/passwordResets.js';
+import { erroDeSenha, isEmailInstitucional, isErroDeDado, isTexto, isTextoOpcional } from '../utils/validation.js';
 
 const router = express.Router();
+
+const RESET_VALIDADE_MS = 60 * 60 * 1000; // 1h
+const MENSAGEM_RESET = 'Se o e-mail existir, você receberá instruções para resetar a senha.';
+
+// Comparado quando a matrícula não existe, para que o tempo de resposta não revele isso.
+const HASH_FICTICIO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 
 // check-matricula
 router.get('/check-matricula', async (req, res) => {
   const { matricula } = req.query;
-  if (!matricula) {
+  if (!isTexto(matricula)) {
     return res.status(400).json({ message: 'Matrícula é obrigatória' });
   }
 
   try {
-    const result = await checkMatricula(matricula);
-    res.json(result);
+    const user = await findByMatricula(matricula);
+    res.json({ exists: Boolean(user), isOdonto: user?.curso === 'Odontologia' });
   } catch (err) {
     console.error('Erro ao verificar matrícula:', err);
     res.status(500).json({ message: 'Erro ao verificar matrícula' });
@@ -38,66 +46,49 @@ router.get('/check-matricula', async (req, res) => {
 
 // register
 router.post('/register', async (req, res) => {
-  const { nome, curso, matricula, email, telefone, senha, semestre, biografia } = req.body;
-  if (!nome || !curso || !matricula || !email || !senha || !semestre) {
+  const { nome, curso, matricula, email, telefone, senha, semestre, biografia } = req.body ?? {};
+  if (![nome, curso, matricula, email, senha].every(isTexto) || !semestre) {
     return res.status(400).json({ message: 'Preencha todos os campos obrigatórios' });
   }
+  if (!isEmailInstitucional(email)) {
+    return res.status(400).json({ message: 'Use seu email institucional (@edu.unifor.br)' });
+  }
+  const senhaInvalida = erroDeSenha(senha);
+  if (senhaInvalida) return res.status(400).json({ message: senhaInvalida });
+  if (![telefone, biografia].every(isTextoOpcional)) {
+    return res.status(400).json({ message: 'Formato de dado inválido' });
+  }
+
   try {
     const exists = await existsUserByMatriculaOrEmail(matricula, email);
     if (exists) return res.status(409).json({ message: 'Matrícula ou e-mail já cadastrado' });
 
     const hash = await bcrypt.hash(senha, 10);
-    try {
-      // Ensure default tipo_usuario is 'Voluntario' when not provided
-      const inserted = await createUser({ nome, curso, matricula, email, telefone, senha: hash, semestre, tipo_usuario: 'Voluntario', biografia });
-      // Send success and return immediately to avoid later error handling trying to send another response
-      return res.status(201).json({ message: 'Usuário cadastrado com sucesso', id_usuario: inserted.id_usuario });
-    } catch (insertError) {
-      console.error('Erro ao inserir usuário:', insertError);
-      throw insertError;
-    }
+    // O tipo é sempre definido pelo servidor; um `tipo_usuario` enviado pelo cliente é ignorado.
+    const inserted = await createUser({ nome, curso, matricula, email, telefone, senha: hash, semestre, tipo_usuario: 'Voluntario', biografia });
+    return res.status(201).json({ message: 'Usuário cadastrado com sucesso', id_usuario: inserted.id_usuario });
   } catch (err) {
-    console.error('Erro no register:', err && err.message ? err.message : err);
-    // If a response was already sent (e.g. insert succeeded and we returned), don't try to send another
-    if (res.headersSent) return;
-
-    // Se o erro for de chave única (matrícula ou email duplicado)
-    if (err && err.code === '23505') {
-      return res.status(409).json({ message: 'Matrícula ou e-mail já cadastrado' });
-    } else if (err && err.code === '22P02') {
-      return res.status(400).json({ message: 'Formato de dado inválido' });
-    } else {
-      return res.status(500).json({ message: 'Erro ao cadastrar usuário' });
-    }
+    // Chave única (cadastros simultâneos com a mesma matrícula ou e-mail)
+    if (err.code === '23505') return res.status(409).json({ message: 'Matrícula ou e-mail já cadastrado' });
+    if (isErroDeDado(err)) return res.status(400).json({ message: 'Formato de dado inválido' });
+    console.error('Erro no register:', err.message);
+    return res.status(500).json({ message: 'Erro ao cadastrar usuário' });
   }
 });
 
 // login
 router.post('/login', async (req, res) => {
-  const { matricula, senha } = req.body;
+  const { matricula, senha } = req.body ?? {};
+  if (!isTexto(matricula) || !isTexto(senha)) {
+    return res.status(400).json({ message: 'Matrícula e senha são obrigatórias' });
+  }
+
   try {
-  const user = await findByMatricula(matricula);
-    if (!user) return res.status(401).json({ message: 'Matrícula ou senha incorreta' });
+    const user = await findByMatricula(matricula);
+    const senhaCorreta = await bcrypt.compare(senha, user?.senha ?? HASH_FICTICIO);
+    if (!user || !senhaCorreta) return res.status(401).json({ message: 'Matrícula ou senha incorreta' });
 
-    const senhaCorreta = await bcrypt.compare(senha, user.senha);
-    if (!senhaCorreta) return res.status(401).json({ message: 'Matrícula ou senha incorreta' });
-
-    // Determina o tipo do usuário. Prioriza o valor armazenado em `usuario.tipo_usuario`
-    // se existir; caso contrário, usa a presença em `inscricoes` como fallback.
-    let tipo = null;
-    if (user.tipo_usuario) {
-      tipo = String(user.tipo_usuario);
-    } else {
-      try {
-        tipo = (await isVoluntarioByUserId(user.id_usuario)) ? 'Voluntario' : 'Estudante';
-      } catch (volErr) {
-        // Log and continue with a safe default
-        console.error('Erro ao checar voluntario:', volErr && volErr.message ? volErr.message : volErr);
-        tipo = 'Estudante';
-      }
-    }
-    // Normaliza para valores esperados
-    tipo = tipo && tipo.toString().toLowerCase().includes('volunt') ? 'Voluntario' : 'Estudante';
+    const tipo = await resolveTipoUsuario(user);
     const token = jwt.sign({
       id: user.id_usuario,
       matricula: user.matricula,
@@ -105,35 +96,17 @@ router.post('/login', async (req, res) => {
       curso: user.curso,
       email: user.email,
       tipo_usuario: tipo
-    }, process.env.JWT_SECRET || 'sua_chave_secreta', { expiresIn: '24h' });
-    
+    }, config.jwt.secret, { algorithm: config.jwt.algorithm, expiresIn: config.jwt.expiresIn });
 
     // Remove a senha antes de enviar os dados do usuário
     delete user.senha;
 
-    // Log de login (sem expor senha) para diagnóstico
-    try {
-      // Usa JSON.stringify para garantir que todo o objeto seja exibido no console
-      const loginInfo = {
-        id_usuario: user.id_usuario,
-        matricula: user.matricula,
-        nome: user.nome,
-        email: user.email,
-        tipo_usuario: tipo,
-        timestamp: new Date().toISOString(),
-      };
-      console.log('User login: ' + JSON.stringify(loginInfo, null, 2));
-    } catch (logErr) {
-      // não quebra a resposta se o log falhar
-      console.error('Erro ao logar informação de login:', logErr);
-    }
-
     // Atualiza o campo ultimo_login no banco no formato brasileiro (DD/MM/YYYY HH24:MI:SS)
     try {
       await pool.query("UPDATE unilink.usuario SET ultimo_login = to_char(NOW(), 'DD/MM/YYYY HH24:MI:SS') WHERE id_usuario = $1", [user.id_usuario]);
-    } catch (upErr) {
-      console.error('Erro ao atualizar ultimo_login:', upErr && upErr.message ? upErr.message : upErr);
+    } catch (err) {
       // Não interrompe o login se falhar ao gravar o timestamp
+      console.error('Erro ao atualizar ultimo_login:', err.message);
     }
 
     res.json({
@@ -149,39 +122,35 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// forgot-password
-router.post('/forgot-password', async (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ message: 'Email é obrigatório' });
-  try {
+async function enviarLinkDeRedefinicao(email) {
   const user = await findByEmail(email);
-    if (!user) return res.json({ message: 'Se o e-mail existir, você receberá instruções para resetar a senha.' });
+  if (!user) return;
 
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1h
+  const token = crypto.randomBytes(32).toString('hex');
+  await createPasswordReset(user.id_usuario, token, new Date(Date.now() + RESET_VALIDADE_MS));
+  await mailer.sendResetEmail(user.email, `${config.frontendUrl}/reset-password?token=${token}`);
+}
 
-  await createPasswordReset(user.id_usuario, token, expiresAt);
+// forgot-password
+router.post('/forgot-password', (req, res) => {
+  const { email } = req.body ?? {};
+  if (!isTexto(email)) return res.status(400).json({ message: 'Email é obrigatório' });
 
-    const frontUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-    const resetLink = `${frontUrl}/reset-password?token=${token}`;
-
-    await sendResetEmail(user.email, resetLink);
-    return res.json({ message: 'Se o e-mail existir, você receberá instruções para resetar a senha.' });
-  } catch (err) {
-    console.error('Erro em forgot-password:', err);
-    return res.status(500).json({ message: 'Erro interno' });
-  }
+  // Responde sem esperar o envio: nem o tempo de resposta nem uma falha de SMTP
+  // devem revelar se o e-mail está cadastrado.
+  res.json({ message: MENSAGEM_RESET });
+  enviarLinkDeRedefinicao(email).catch((err) => console.error('Erro em forgot-password:', err.message));
 });
 
 // validate-reset
 router.get('/validate-reset', async (req, res) => {
   const { token } = req.query;
-  if (!token) return res.status(400).json({ message: 'Token é obrigatório' });
+  if (!isTexto(token)) return res.status(400).json({ message: 'Token é obrigatório' });
   try {
-  const pr = await findPasswordResetByToken(token);
-    if (!pr) return res.status(404).json({ message: 'Token inválido' });
-    if (new Date(pr.expires_at) < new Date()) return res.status(410).json({ message: 'Token expirado' });
-    return res.json({ ok: true, user_id: pr.user_id });
+    const reset = await findPasswordResetByToken(token);
+    if (!reset) return res.status(404).json({ message: 'Token inválido' });
+    if (isExpirado(reset)) return res.status(410).json({ message: 'Token expirado' });
+    return res.json({ ok: true, user_id: reset.user_id });
   } catch (err) {
     console.error('Erro validate-reset:', err);
     return res.status(500).json({ message: 'Erro interno' });
@@ -190,17 +159,15 @@ router.get('/validate-reset', async (req, res) => {
 
 // reset-password
 router.post('/reset-password', async (req, res) => {
-  const { token, senha } = req.body;
-  if (!token || !senha) return res.status(400).json({ message: 'Token e senha são obrigatórios' });
+  const { token, senha } = req.body ?? {};
+  if (!isTexto(token) || !isTexto(senha)) return res.status(400).json({ message: 'Token e senha são obrigatórios' });
+  const senhaInvalida = erroDeSenha(senha);
+  if (senhaInvalida) return res.status(400).json({ message: senhaInvalida });
+
   try {
-  const pr = await findPasswordResetByToken(token);
-    if (!pr) return res.status(404).json({ message: 'Token inválido' });
-    if (new Date(pr.expires_at) < new Date()) return res.status(410).json({ message: 'Token expirado' });
-
-    const hash = await bcrypt.hash(senha, 10);
-  await pool.query('UPDATE unilink.usuario SET senha = $1 WHERE id_usuario = $2', [hash, pr.user_id]);
-  await deletePasswordResetsByUserId(pr.user_id);
-
+    const resultado = await redefinirSenha(token, await bcrypt.hash(senha, 10));
+    if (resultado === 'invalido') return res.status(404).json({ message: 'Token inválido' });
+    if (resultado === 'expirado') return res.status(410).json({ message: 'Token expirado' });
     return res.json({ message: 'Senha redefinida com sucesso' });
   } catch (err) {
     console.error('Erro reset-password:', err);
