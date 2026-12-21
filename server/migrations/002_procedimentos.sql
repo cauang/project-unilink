@@ -38,11 +38,13 @@ END;
 $$ language 'plpgsql';
 
 -- Triggers para atualizar updated_at
+DROP TRIGGER IF EXISTS update_procedimentos_modtime ON unilink.procedimentos;
 CREATE TRIGGER update_procedimentos_modtime
     BEFORE UPDATE ON unilink.procedimentos
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_inscricoes_modtime ON unilink.inscricoes;
 CREATE TRIGGER update_inscricoes_modtime
     BEFORE UPDATE ON unilink.inscricoes
     FOR EACH ROW

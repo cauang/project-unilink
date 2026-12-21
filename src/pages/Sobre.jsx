@@ -1,23 +1,15 @@
-import React, { useCallback } from "react"; // Importa o useCallback
+import { useCallback } from "react"; // Importa o useCallback
 import { Link } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
-import LoadingSpinner from '../components/LoadingSpinner';
 
 import {
   Heart,
   Stethoscope,
-  UserPlus,
-  Star,
-  ShieldCheck,
-  Award,
   Users,
   Search,
   CheckCircle,
   ClipboardList,
-  Smile,
-  GraduationCap,
   FileCheck,
-  ThumbsUp,
   Sparkles,
   Radio,
   Layers,
@@ -25,13 +17,11 @@ import {
   Lock,
   University,
   Bell,
-  ArrowRight,
   ArrowLeft,
 } from "lucide-react";
 
 // --- Constantes de Cor ---
 const PRIMARY_BLUE = "#1E40FF";
-const LIGHT_GREEN = "#94FF8D"; // Verde claro para bordas
 const BUTTON_GREEN = "#22C55E"; // Verde escuro para botão
 const LIGHT_BLUE_BG = "#F0F5FF"; // Fundo azul bem claro para cards
 const LIGHT_GREEN_BG = "#F0FFF4"; // Fundo verde bem claro para cards

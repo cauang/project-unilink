@@ -34,10 +34,7 @@ export default function LoginSplit() {
       toast.success("Login realizado com sucesso!");
 
       // Redirecionar baseado no tipo de usuário retornado pelo backend
-      // Adiciona logs temporários para diagnóstico e faz checagem mais tolerante
-      console.log('Login response user:', user);
       const tipo = (user?.tipo_usuario || '').toString().toLowerCase();
-      console.log('Normalized tipo_usuario:', tipo);
 
       if (tipo.includes('estud')) {
         navigate('/dashboard-estudante');
@@ -93,14 +90,9 @@ export default function LoginSplit() {
           {/* Container para a imagem */}
           <div className="absolute z-10 w-[360px] h-[480px] rounded-full overflow-hidden shadow-2xl flex items-center justify-center">
             <img
-              src="/public/Up.png"
+              src="/Up.png"
               alt="Entrada da Unifor"
               className="h-full w-full object-cover"
-              onError={(e) => {
-                e.target.onerror = null;
-                e.target.src =
-                  "../public/Up.png";
-              }}
             />
           </div>
         </div>

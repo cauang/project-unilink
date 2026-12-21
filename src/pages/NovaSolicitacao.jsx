@@ -5,6 +5,7 @@ import useAuth from '../store/useAuth';
 import toast from 'react-hot-toast';
 import { ChevronLeft, CalendarDays, Clock, MapPin } from 'lucide-react';
 import CalendarWidget from '../components/CalendarWidget';
+import { paraDataLocal } from '../utils/formatters';
 
 export default function NovaSolicitacao() {
   const navigate = useNavigate();
@@ -23,7 +24,6 @@ export default function NovaSolicitacao() {
   });
   const [loading, setLoading] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
-  const openCalendar = () => setShowCalendar(true);
   const closeCalendar = () => setShowCalendar(false);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const fetchAndOpenCalendar = async () => {
@@ -41,9 +41,7 @@ export default function NovaSolicitacao() {
 
   const formatBRDate = (d) => {
     if (!d) return '';
-    const dt = new Date(d);
-    if (Number.isNaN(dt.getTime())) return d;
-    return dt.toLocaleDateString('pt-BR');
+    return paraDataLocal(d).toLocaleDateString('pt-BR');
   };
 
   function onChange(e) {

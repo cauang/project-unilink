@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { toast } from "react-hot-toast";
 import api from "../api/http";
-import useAuth from "../store/useAuth";
 
 export default function Cadastro() {
   const [form, setForm] = useState({
@@ -20,7 +19,6 @@ export default function Cadastro() {
   const [loading, setLoading] = useState(false);
   const [matriculaStatus, setMatriculaStatus] = useState(null);
   const navigate = useNavigate();
-  const setToken = useAuth((state) => state.setToken);
 
   const handleChange = async (e) => {
     const { name, value } = e.target;
@@ -77,7 +75,7 @@ export default function Cadastro() {
       const matriculaCheck = await checkMatricula(form.matricula);
       const tipo_usuario = matriculaCheck.exists && matriculaCheck.isOdonto ? 'Estudante' : 'Voluntario';
 
-      const response = await api.post("/auth/register", {
+      await api.post("/auth/register", {
         nome: form.nome,
         email: form.email,
         matricula: form.matricula,
@@ -88,15 +86,6 @@ export default function Cadastro() {
         tipo_usuario
       });
 
-      // The register endpoint currently returns inserted id; if it returns a token,
-      // setToken below will work. Otherwise keep the success message and redirect
-      // to login/dashboard as appropriate.
-      // After successful registration, redirect user to the login page
-      // (do NOT automatically sign in).
-      if (response.data.token) {
-        // If backend unexpectedly returns a token, do not auto-login; ignore it.
-        console.warn('Register returned token; ignoring auto-login for security');
-      }
       toast.success("Cadastro realizado com sucesso! Faça login para continuar.");
       navigate("/login");
     } catch (error) {

@@ -1,46 +1,43 @@
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
+import { config } from '../config.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-dotenv.config({ path: join(__dirname, '.env') });
+const { smtp } = config;
 
-let transporter = null;
-if (process.env.SMTP_HOST) {
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-    connectionTimeout: Number(process.env.SMTP_TIMEOUT) || 30000,
-    tls: {
-      rejectUnauthorized: false
-    }
-  });
+const transporter = smtp
+  ? nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
+      auth: { user: smtp.user, pass: smtp.pass },
+      connectionTimeout: smtp.timeout,
+      tls: { rejectUnauthorized: smtp.rejectUnauthorized },
+    })
+  : null;
 
-  transporter.verify()
-    .then(() => console.log('SMTP verificado com sucesso'))
-    .catch((err) => console.warn('Falha ao verificar SMTP:', err && err.message ? err.message : err));
-}
-
-export async function sendResetEmail(to, resetLink) {
-  if (!transporter) {
-    console.log('Reset link (SMTP não configurado):', resetLink);
-    return null;
+export async function verificarSmtp() {
+  if (!transporter) return;
+  try {
+    await transporter.verify();
+    console.log('SMTP verificado com sucesso');
+  } catch (err) {
+    console.warn('Falha ao verificar SMTP:', err.message);
   }
-
-  const info = await transporter.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to,
-    subject: 'Redefinição de senha - UniLink',
-    html: `<p>Olá,</p><p>Clique no link abaixo para redefinir sua senha (válido por 1 hora):</p><p><a href="${resetLink}">${resetLink}</a></p>`,
-  });
-
-  console.log('Email de reset enviado:', info.messageId);
-  return info;
 }
+
+export const mailer = {
+  async sendResetEmail(to, resetLink) {
+    if (!transporter) {
+      // O link dá acesso à conta, então só aparece no log em desenvolvimento.
+      if (config.isProduction) console.error('SMTP não configurado: e-mail de redefinição não enviado');
+      else console.log('Link de redefinição (SMTP não configurado):', resetLink);
+      return null;
+    }
+
+    return transporter.sendMail({
+      from: smtp.from,
+      to,
+      subject: 'Redefinição de senha - UniLink',
+      html: `<p>Olá,</p><p>Clique no link abaixo para redefinir sua senha (válido por 1 hora):</p><p><a href="${resetLink}">${resetLink}</a></p>`,
+    });
+  },
+};
