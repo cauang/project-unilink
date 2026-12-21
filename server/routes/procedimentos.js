@@ -125,7 +125,10 @@ router.get('/meus-procedimentos', authMiddleware, async (req, res) => {
         u.nome as estudante_nome,
         u.email as estudante_email,
         u.telefone as estudante_telefone,
-        u.semestre as estudante_semestre
+        u.semestre as estudante_semestre,
+        (SELECT count(*)::int FROM unilink.inscricoes i
+         WHERE i.procedimento_id = p.id
+         AND i.status IN ('confirmado', 'concluido')) as voluntarios_count
        FROM unilink.procedimentos p
        JOIN unilink.usuario u ON p.estudante_id = u.id_usuario
        WHERE p.estudante_id = $1

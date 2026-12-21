@@ -57,15 +57,17 @@ describe('criação', () => {
 
 describe('inscrição', () => {
   test('percorre o fluxo de inscrever e cancelar', async () => {
-    const { voluntario, procedimento, acao, listar, detalhes } = await cenario();
+    const { estudante, voluntario, procedimento, acao, listar, detalhes } = await cenario();
 
     assert.equal((await listar('disponiveis', voluntario))[0].id, procedimento.id);
     await acao('inscrever', voluntario, String(procedimento.id)).expect(200);
     assert.equal((await listar('disponiveis', voluntario)).length, 0);
     assert.equal((await listar('meus-agendados', voluntario))[0].id, procedimento.id);
     assert.equal((await detalhes(voluntario)).status, 'agendado');
+    assert.equal((await listar('meus-procedimentos', estudante))[0].voluntarios_count, 1);
 
     await acao('cancelar', voluntario).expect(200);
+    assert.equal((await listar('meus-procedimentos', estudante))[0].voluntarios_count, 0);
     assert.equal((await listar('meus-agendados', voluntario)).length, 0);
     assert.equal((await listar('historico', voluntario))[0].inscricao_status, 'cancelado');
     assert.equal((await detalhes(voluntario)).status, 'disponivel');
