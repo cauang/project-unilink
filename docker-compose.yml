@@ -1,0 +1,36 @@
+# Ambiente local: PostgreSQL e API. O front-end roda à parte, com `npm run dev`.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: unilink
+      POSTGRES_PASSWORD: unilink
+      POSTGRES_DB: unilink
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unilink"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    env_file: server/.env
+    environment:
+      NODE_ENV: development
+      PORT: 8080
+      # Sempre o banco do compose, mesmo que o server/.env aponte para outro
+      SUPABASE_CONNECTION_STRING: postgresql://unilink:unilink@db:5432/unilink
+    command: sh -c "npm run db:migrate && exec node index.js"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
