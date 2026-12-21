@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Calendar,
@@ -15,6 +15,7 @@ import {
   LogOut,
 } from "lucide-react";
 import api from "../api/http.js";
+import useAuth from "../store/useAuth";
 import { toast } from 'react-hot-toast';
 import { formatarData } from "../utils/formatters.js";
 import CalendarWidget from '../components/CalendarWidget';
@@ -130,6 +131,8 @@ const ErrorDisplay = ({ message }) => (<div className="flex justify-center items
 // --- Componente Principal ---
 export default function DashboardVoluntario() {
   const navigate = useNavigate();
+  const user = useAuth((s) => s.user);
+  const clearAuth = useAuth((s) => s.clear);
   const [showCalendar, setShowCalendar] = useState(false);
   const openCalendar = () => setShowCalendar(true);
   const closeCalendar = () => setShowCalendar(false);
@@ -145,9 +148,9 @@ export default function DashboardVoluntario() {
   const [procSelecionado, setProcSelecionado] = useState(null);
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearAuth();
     toast.success("Sessão encerrada.");
-    navigate("/");
+    navigate("/login");
   };
 
   const fetchData = async () => {
@@ -194,7 +197,13 @@ export default function DashboardVoluntario() {
     }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    fetchData();
+  }, [navigate, user]);
 
   const handleInscricao = async (id) => {
     const proc = disponiveis.find((p) => p.id === id);

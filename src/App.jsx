@@ -16,17 +16,13 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword.jsx"));
 const DetalhesProcedimento = lazy(() => import("./pages/DetalhesProcedimento.jsx"));
 const Perfil = lazy(() => import("./pages/perfil.jsx"));
 
+const DashboardRoute = () => {
+  const tipo = useAuth((state) => state.user?.tipo_usuario);
+  if (tipo === 'Estudante') return <DashboardEstudante />;
+  return <DashboardVoluntario />;
+};
 
 export default function App() {
-
-  const user = useAuth((state) => state.user);
-
-  const DashboardRoute = () => {
-    const tipo = user?.tipo_usuario;
-    if (tipo === 'Estudante') return <DashboardEstudante />;
-    return <DashboardVoluntario />;
-  };
-
   return (
     <div className="min-h-screen bg-white text-slate-900">
       

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import api from '../api/http';
 import { toast } from 'react-hot-toast';
 import CalendarWidget from '../components/CalendarWidget';
@@ -12,9 +12,6 @@ import {
   Star,
   Mail,
   Phone,
-  Briefcase,
-  GraduationCap,
-  BookText,
   CalendarDays, 
   ShieldCheck,
   Lock,
@@ -160,10 +157,7 @@ const ProfileTabs = ({ activeTab, setActiveTab }) => {
       {tabs.map((tab) => (
         <button
           key={tab}
-          onClick={() => {
-            console.log("Clicou na aba:", tab);
-            setActiveTab(tab);
-          }}
+          onClick={() => setActiveTab(tab)}
           className={`text-center px-6 py-2 text-sm font-medium transition rounded-full ${ // <-- 'rounded-full'
             activeTab === tab
               ? "bg-white shadow-sm text-gray-900" 
@@ -279,10 +273,7 @@ const InfoContent = ({ profile, editMode, form, setForm }) => (
 // --- Componente Toggle Switch ---
 const ToggleSwitch = ({ enabled, setEnabled }) => (
   <button
-    onClick={() => {
-      console.log("Clicou no Toggle Switch!");
-      setEnabled(!enabled);
-    }}
+    onClick={() => setEnabled(!enabled)}
     className={`relative inline-flex items-center h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
       enabled ? "bg-blue-600" : "bg-gray-300"
     }`}
@@ -299,7 +290,6 @@ const ToggleSwitch = ({ enabled, setEnabled }) => (
 // --- Componente de Conteúdo (para a aba "Notificações") ---
 const NotificationContent = () => {
   const [emailNotif, setEmailNotif] = useState(true);
-  const [pushNotif, setPushNotif] = useState(true);
   const [lembretes, setLembretes] = useState(true);
 
   const items = [
@@ -423,19 +413,10 @@ const SecurityContent = ({ user }) => {
   );
 };
 
-// --- Componente de Conteúdo (para as outras abas) ---
-const PlaceholderContent = ({ tab }) => (
-  <div className="p-6 text-center text-gray-500">
-    <h3 className="text-xl font-semibold mb-2">Conteúdo de {tab}</h3>
-    <p>Esta seção está em desenvolvimento.</p>
-  </div>
-);
-
 // --- Componente Principal ---
 export default function Perfil() {
   const [activeTab, setActiveTab] = useState("Informações");
   const [showCalendar, setShowCalendar] = useState(false);
-  const openCalendar = () => setShowCalendar(true);
   const closeCalendar = () => setShowCalendar(false);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const fetchAndOpenCalendar = async () => {
@@ -506,7 +487,7 @@ export default function Perfil() {
       }
     } catch (err) {
       console.error('Erro ao salvar perfil', err);
-      toast.error('Não foi possível atualizar o perfil');
+      toast.error(err.response?.data?.message || 'Não foi possível atualizar o perfil');
     } finally {
       setSaving(false);
     }

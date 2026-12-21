@@ -43,11 +43,12 @@ export default function DashboardEstudante() {
   const [error, setError] = useState(null); // Novo estado de erro
   const navigate = useNavigate();
   const user = useAuth((s) => s.user);
+  const clearAuth = useAuth((s) => s.clear);
 
   const handleLogout = () => {
-    localStorage.clear(); 
+    clearAuth();
     toast.success("Sessão encerrada.");
-    navigate("/"); 
+    navigate("/login");
   };
 
   useEffect(() => {
